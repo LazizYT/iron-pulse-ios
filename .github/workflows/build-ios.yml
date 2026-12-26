@@ -1,0 +1,60 @@
+name: Build iOS App & IPA (v3)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        run: xcodegen generate
+
+      - name: Pick Available iPhone Simulator
+        id: sim
+        run: |
+          SIM_NAME=$(xcrun simctl list devices available | grep -E "iPhone (16|15|17)" | head -n 1 | sed -E 's/^[[:space:]]*(iPhone[^\(]+) \(.*/\1/' | xargs)
+          if [ -z "$SIM_NAME" ]; then
+            SIM_NAME=$(xcrun simctl list devices available | grep "iPhone" | head -n 1 | sed -E 's/^[[:space:]]*(iPhone[^\(]+) \(.*/\1/' | xargs)
+          fi
+          echo "Selected simulator: $SIM_NAME"
+          echo "name=$SIM_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Run Unit Tests on iOS Simulator
+        run: |
+          xcodebuild test \
+            -project IronPulse.xcodeproj \
+            -scheme IronPulse \
+            -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.name }}" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Build Unsigned IPA Artifact (with WidgetKit & Live Activity)
+        run: |
+          xcodebuild archive \
+            -project IronPulse.xcodeproj \
+            -scheme IronPulse \
+            -configuration Release \
+            -archivePath build/IronPulse.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES
+
+          ls -la build/IronPulse.xcarchive/Products/Applications/IRON.app/PlugIns/ || true
+          test -d build/IronPulse.xcarchive/Products/Applications/IRON.app/PlugIns/IronPulseWidgets.appex
+
+          mkdir -p Payload
+          cp -r build/IronPulse.xcarchive/Products/Applications/IRON.app Payload/
+          zip -r IronPulse-v3-unsigned.ipa Payload
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IronPulse-v3-unsigned-ipa
+          path: IronPulse-v3-unsigned.ipa
