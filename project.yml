@@ -90,4 +90,7 @@ targets:
       - target: IronPulse
     settings:
       base:
+        PRODUCT_NAME: IronPulseTests
         PRODUCT_BUNDLE_IDENTIFIER: com.iron.pulse.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/IRON.app/IRON"
+        BUNDLE_LOADER: "$(TEST_HOST)"
